@@ -153,9 +153,17 @@ const VIEWS = {
           <td>${esc(u.nombre)}<div class="muted">${fmt(u.creado)}</div></td><td>${esc(u.telefono)}</td><td>${esc(u.rol)}${u.estado_vinculo ? `<div class="muted">${esc(u.estado_vinculo)}</div>` : ""}</td>
           <td>${esc(u.placas)}</td><td>${fmt(u.ultimo_visto)}</td>
           <td>${u.baneado_en ? `<span class="tag bad">Bloqueado</span><div class="muted">${esc(u.motivo_baneo)}</div>` : u.verificado_en ? `<span class="tag ok">Verificado</span>` : u.verif_pendiente ? `<span class="tag warn">En revisión</span>` : `<span class="tag gray">Sin verificar</span>`}</td>
-          <td>${u.baneado_en ? `<button class="btn green" data-un="${u.id}">Desbloquear</button>` : `<button class="btn red" data-ban="${u.id}" data-name="${esc(u.nombre)}">Bloquear</button>`}</td></tr>`).join("") +
+          <td><div class="row"><button class="btn ghost" data-code="${u.id}" data-name="${esc(u.nombre)}">Código</button>${u.baneado_en ? `<button class="btn green" data-un="${u.id}">Desbloquear</button>` : `<button class="btn red" data-ban="${u.id}" data-name="${esc(u.nombre)}">Bloquear</button>`}</div></td></tr>`).join("") +
         `</tbody></table>${rows.length === 0 ? `<p class="muted">Sin resultados.</p>` : ""}</div>`;
       $("list").querySelectorAll("[data-sel]").forEach((c) => c.onchange = () => { c.checked ? sel.add(c.dataset.sel) : sel.delete(c.dataset.sel); updSel(); });
+      $("list").querySelectorAll("[data-code]").forEach((b) => b.onclick = async () => {
+        if (!confirm(`¿Generar un código de recuperación nuevo para ${b.dataset.name}? El anterior dejará de funcionar. Confirma antes su identidad por teléfono.`)) return;
+        try {
+          const c = await rpc("adm_nuevo_codigo", { p_usuario: b.dataset.code });
+          $("panel").innerHTML = `<div class="card"><b>Código nuevo para ${esc(b.dataset.name)}:</b> <span style="font-size:26px;font-weight:800;letter-spacing:3px">${esc(c.slice(0,4))}-${esc(c.slice(4))}</span><p class="muted">Díctaselo por teléfono. No se vuelve a mostrar y queda anotado en la bitácora.</p></div>`;
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        } catch (e) { toast(e.message); }
+      });
       $("list").querySelectorAll("[data-ban]").forEach((b) => b.onclick = async () => {
         const motivo = prompt(`Motivo para bloquear a ${b.dataset.name}:`);
         if (!motivo) return;
