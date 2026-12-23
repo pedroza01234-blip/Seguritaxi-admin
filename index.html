@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seguritaxi · Administración</title>
+<style>
+  :root { --bg:#F4F8FD; --card:#fff; --ink:#10233C; --muted:#586A80; --line:#DDE5F0; --blue:#0057A8; --red:#B42318; --green:#147D4E; --amber:#B45309; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0B1624; --card:#122338; --ink:#E6EEF8; --muted:#9FB2C8; --line:#24405E; --blue:#5AA9FF; --red:#FF7A70; --green:#4CD694; --amber:#F5B04A; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--ink); }
+  header { display:flex; align-items:center; gap:12px; padding:12px 16px; background:#0B2A4A; color:#fff; position:sticky; top:0; z-index:5; }
+  header h1 { font-size:18px; margin:0; flex:1; }
+  header button { background:transparent; color:#fff; border:1px solid #ffffff88; border-radius:8px; padding:6px 10px; cursor:pointer; }
+  nav { display:flex; gap:6px; overflow-x:auto; padding:10px 12px; background:var(--card); border-bottom:1px solid var(--line); position:sticky; top:50px; z-index:4; }
+  nav button { white-space:nowrap; border:1px solid var(--line); background:var(--bg); color:var(--ink); border-radius:999px; padding:7px 14px; cursor:pointer; font-size:14px; }
+  nav button.on { background:var(--blue); color:#fff; border-color:var(--blue); }
+  nav .badge { background:var(--red); color:#fff; border-radius:999px; padding:0 6px; font-size:11px; margin-left:4px; }
+  main { max-width:1100px; margin:0 auto; padding:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:12px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }
+  .stat b { display:block; font-size:28px; } .stat span { color:var(--muted); font-size:13px; }
+  input[type=text], input[type=email], input[type=password], input[type=search] { width:100%; padding:11px 12px; border:1px solid var(--line); border-radius:10px; background:var(--bg); color:var(--ink); font-size:16px; }
+  .btn { border:0; border-radius:10px; padding:9px 14px; cursor:pointer; font-size:14px; font-weight:600; color:#fff; background:var(--blue); }
+  .btn.red { background:var(--red); } .btn.green { background:var(--green); } .btn.ghost { background:transparent; color:var(--blue); border:1px solid var(--blue); }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:9px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.5px; }
+  .scroll { overflow-x:auto; }
+  .tag { display:inline-block; border-radius:999px; padding:2px 9px; font-size:12px; font-weight:700; }
+  .tag.ok { background:#E6F4EC; color:#147D4E; } .tag.bad { background:#FEE4E2; color:#B42318; } .tag.warn { background:#FEF0C7; color:#B45309; } .tag.gray { background:#EEF2F6; color:#586A80; }
+  .muted { color:var(--muted); font-size:13px; }
+  #login { max-width:380px; margin:12vh auto; } #login .card { display:grid; gap:12px; }
+  .err { color:var(--red); font-size:14px; }
+  img.foto { max-width:100%; max-height:420px; border-radius:10px; border:1px solid var(--line); }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+</style>
+</head>
+<body>
+<div id="login" hidden>
+  <div class="card">
+    <h2 style="margin:0">Seguritaxi · Administración</h2>
+    <input id="email" type="email" placeholder="Correo" autocomplete="username">
+    <input id="pass" type="password" placeholder="Contraseña" autocomplete="current-password">
+    <button class="btn" id="btnLogin">Entrar</button>
+    <div class="err" id="loginErr"></div>
+  </div>
+</div>
+<div id="app" hidden>
+  <header><h1>Seguritaxi · Administración</h1><span class="muted" id="who" style="color:#cfe"></span><button id="btnOut">Salir</button></header>
+  <nav id="nav"></nav>
+  <main id="view"></main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+const SUPABASE_URL = "https://ynudjbqfevqyxxdihktp.supabase.co";
+// Llave pública (publishable): es seguro que esté en la página. Todo lo sensible lo protege la base de datos.
+const SUPABASE_KEY = "sb_publishable_0zjxt9CHP03eoatpp7E97A__keY448-";
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const fmt = (iso) => iso ? new Date(iso).toLocaleString("es-EC", { timeZone: "America/Guayaquil", dateStyle: "short", timeStyle: "short" }) : "—";
+const TABS = [["resumen","Resumen"],["usuarios","Usuarios"],["vehiculos","Vehículos"],["verificaciones","Verificaciones"],["reportes","Reportes"],["sos","Auxilios"],["bitacora","Bitácora"]];
+let tab = "resumen", pendingVerif = 0, searchTimer = null;
+
+async function rpc(name, args) {
+  const { data, error } = await db.rpc(name, args || {});
+  if (error) throw new Error(error.message);
+  return data;
+}
+function toast(msg) { alert(msg); }
+
+async function boot() {
+  const { data } = await db.auth.getSession();
+  if (!data.session) return showLogin();
+  try {
+    if (!(await rpc("st_soy_admin"))) { await db.auth.signOut(); showLogin("Esta cuenta no es de administrador."); return; }
+  } catch (e) { showLogin(e.message); return; }
+  $("login").hidden = true; $("app").hidden = false;
+  $("who").textContent = data.session.user.email || "";
+  render();
+}
+function showLogin(msg) { $("app").hidden = true; $("login").hidden = false; $("loginErr").textContent = msg || ""; }
+$("btnLogin").onclick = async () => {
+  $("loginErr").textContent = "";
+  const { error } = await db.auth.signInWithPassword({ email: $("email").value.trim(), password: $("pass").value });
+  if (error) { $("loginErr").textContent = "Correo o contraseña incorrectos."; return; }
+  boot();
+};
+$("btnOut").onclick = async () => { await db.auth.signOut(); showLogin(); };
+
+function renderNav() {
+  $("nav").innerHTML = TABS.map(([k, l]) =>
+    `<button class="${k === tab ? "on" : ""}" data-k="${k}">${l}${k === "verificaciones" && pendingVerif ? `<span class="badge">${pendingVerif}</span>` : ""}</button>`).join("");
+  $("nav").querySelectorAll("button").forEach((b) => b.onclick = () => { tab = b.dataset.k; render(); });
+}
+async function render() {
+  renderNav();
+  $("view").innerHTML = `<p class="muted">Cargando…</p>`;
+  try { await VIEWS[tab](); } catch (e) { $("view").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+
+const VIEWS = {
+  async resumen() {
+    const r = await rpc("adm_resumen");
+    pendingVerif = r.verificaciones_pendientes; renderNav();
+    const S = (n, l) => `<div class="card stat"><b>${n}</b><span>${l}</span></div>`;
+    $("view").innerHTML = `<div class="grid">
+      ${S(r.usuarios,"Usuarios")}${S(r.propietarios,"Propietarios")}${S(r.colaboradores,"Colaboradores")}${S(r.vehiculos,"Taxis (placas)")}
+      ${S(r.turnos_activos,"Turnos activos ahora")}${S(r.solicitudes_pendientes,"Solicitudes sin responder")}
+      ${S(r.verificaciones_pendientes,"Verificaciones pendientes")}${S(r.verificados,"Verificados")}
+      ${S(r.baneados,"Bloqueados")}${S(r.sos_activas,"Auxilios activos")}${S(r.sos_30_dias,"Auxilios (30 días)")}${S(r.reportes_activos,"Reportes activos")}
+    </div>`;
+  },
+  async usuarios() {
+    $("view").innerHTML = `<div class="card"><input type="search" id="q" placeholder="Buscar por nombre, teléfono o placa"></div><div id="list"></div>`;
+    const load = async () => {
+      const rows = await rpc("adm_usuarios", { p_buscar: $("q").value.trim() || null });
+      $("list").innerHTML = `<div class="card scroll"><table><thead><tr><th>Nombre</th><th>Teléfono</th><th>Rol</th><th>Placa</th><th>Último visto</th><th>Estado</th><th></th></tr></thead><tbody>` +
+        rows.map((u) => `<tr>
+          <td>${esc(u.nombre)}<div class="muted">${fmt(u.creado)}</div></td><td>${esc(u.telefono)}</td><td>${esc(u.rol)}${u.estado_vinculo ? `<div class="muted">${esc(u.estado_vinculo)}</div>` : ""}</td>
+          <td>${esc(u.placas)}</td><td>${fmt(u.ultimo_visto)}</td>
+          <td>${u.baneado_en ? `<span class="tag bad">Bloqueado</span><div class="muted">${esc(u.motivo_baneo)}</div>` : u.verificado_en ? `<span class="tag ok">Verificado</span>` : u.verif_pendiente ? `<span class="tag warn">En revisión</span>` : `<span class="tag gray">Sin verificar</span>`}</td>
+          <td>${u.baneado_en ? `<button class="btn green" data-un="${u.id}">Desbloquear</button>` : `<button class="btn red" data-ban="${u.id}" data-name="${esc(u.nombre)}">Bloquear</button>`}</td></tr>`).join("") +
+        `</tbody></table>${rows.length === 0 ? `<p class="muted">Sin resultados.</p>` : ""}</div>`;
+      $("list").querySelectorAll("[data-ban]").forEach((b) => b.onclick = async () => {
+        const motivo = prompt(`Motivo para bloquear a ${b.dataset.name}:`);
+        if (!motivo) return;
+        try { await rpc("adm_banear", { p_usuario: b.dataset.ban, p_motivo: motivo }); load(); } catch (e) { toast(e.message); }
+      });
+      $("list").querySelectorAll("[data-un]").forEach((b) => b.onclick = async () => {
+        if (!confirm("¿Desbloquear a este usuario?")) return;
+        try { await rpc("adm_desbanear", { p_usuario: b.dataset.un }); load(); } catch (e) { toast(e.message); }
+      });
+    };
+    $("q").oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(load, 300); };
+    await load();
+  },
+  async vehiculos() {
+    $("view").innerHTML = `<div class="card"><input type="search" id="q" placeholder="Buscar por placa o dueño"></div><div id="list"></div>`;
+    const load = async () => {
+      const rows = await rpc("adm_vehiculos", { p_buscar: $("q").value.trim() || null });
+      $("list").innerHTML = `<div class="card scroll"><table><thead><tr><th>Placa</th><th>Propietario</th><th>Colaboradores</th><th>Registrado</th><th></th></tr></thead><tbody>` +
+        rows.map((v) => `<tr><td><b>${esc(v.placa)}</b></td><td>${esc(v.propietario)}<div class="muted">${esc(v.telefono)}</div></td>
+          <td>${(v.colaboradores || []).map((c) => `${esc(c.nombre)} <span class="tag ${c.estado === "vinculado" ? "ok" : "warn"}">${esc(c.estado)}</span>`).join("<br>") || "—"}</td>
+          <td>${fmt(v.creado)}</td>
+          <td><button class="btn ghost" data-fix="${v.id}" data-p="${esc(v.placa)}">Corregir placa</button></td></tr>`).join("") + `</tbody></table></div>`;
+      $("list").querySelectorAll("[data-fix]").forEach((b) => b.onclick = async () => {
+        const nueva = prompt("Placa correcta:", b.dataset.p);
+        if (!nueva) return;
+        try { await rpc("adm_corregir_placa", { p_vehiculo: b.dataset.fix, p_placa: nueva }); load(); } catch (e) { toast(e.message === "placa_en_uso" ? "Esa placa ya existe en otro vehículo." : e.message); }
+      });
+    };
+    $("q").oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(load, 300); };
+    await load();
+  },
+  async verificaciones() {
+    const rows = await rpc("adm_verificaciones");
+    pendingVerif = rows.length; renderNav();
+    if (rows.length === 0) { $("view").innerHTML = `<div class="card muted">No hay verificaciones pendientes.</div>`; return; }
+    $("view").innerHTML = rows.map((z) => `<div class="card" id="z${z.id}">
+      <b>${esc(z.nombre)}</b> · ${esc(z.telefono)} · placa ${esc(z.placas || "—")}<div class="muted">${fmt(z.created_at)}</div>
+      <p><img class="foto" alt="Foto de la matrícula" data-path="${esc(z.foto_path)}"></p>
+      <div class="row"><button class="btn green" data-ok="${z.id}">Aprobar</button><button class="btn red" data-no="${z.id}">Rechazar</button></div></div>`).join("");
+    for (const img of $("view").querySelectorAll("img[data-path]")) {
+      const { data } = await db.storage.from("matriculas").createSignedUrl(img.dataset.path, 600);
+      if (data) img.src = data.signedUrl;
+    }
+    const resolve = async (id, ok) => {
+      const nota = ok ? null : prompt("Motivo del rechazo (opcional):") || null;
+      try { await rpc("adm_resolver_verificacion", { p_id: id, p_aprobar: ok, p_nota: nota }); render(); } catch (e) { toast(e.message); }
+    };
+    $("view").querySelectorAll("[data-ok]").forEach((b) => b.onclick = () => resolve(b.dataset.ok, true));
+    $("view").querySelectorAll("[data-no]").forEach((b) => b.onclick = () => resolve(b.dataset.no, false));
+  },
+  async reportes() {
+    const rows = await rpc("adm_reportes");
+    $("view").innerHTML = `<div class="card scroll"><table><thead><tr><th>Tipo</th><th>Quién</th><th>Cuándo</th><th>Lugar</th><th></th></tr></thead><tbody>` +
+      rows.map((r) => `<tr><td>${esc(r.tipo)}</td><td>${esc(r.autor)}</td><td>${fmt(r.created_at)}</td>
+        <td><a href="https://www.google.com/maps?q=${r.lat},${r.lon}" target="_blank" rel="noopener">ver mapa</a></td>
+        <td><button class="btn red" data-c="${r.id}">Cerrar reporte</button></td></tr>`).join("") + `</tbody></table>${rows.length === 0 ? `<p class="muted">No hay reportes activos.</p>` : ""}</div>`;
+    $("view").querySelectorAll("[data-c]").forEach((b) => b.onclick = async () => {
+      if (!confirm("¿Cerrar este reporte? Dejará de mostrarse a los conductores.")) return;
+      try { await rpc("adm_cerrar_reporte", { p_id: b.dataset.c }); render(); } catch (e) { toast(e.message); }
+    });
+  },
+  async sos() {
+    const rows = await rpc("adm_sos");
+    $("view").innerHTML = `<div class="card scroll"><table><thead><tr><th>Quién</th><th>Placa</th><th>Inicio</th><th>Estado</th></tr></thead><tbody>` +
+      rows.map((s) => `<tr><td>${esc(s.nombre)}<div class="muted">${esc(s.telefono)}</div></td><td>${esc(s.placa)}</td><td>${fmt(s.created_at)}</td>
+        <td>${s.cancelada_en ? `<span class="tag ok">Cancelado ${fmt(s.cancelada_en)}</span>` : `<span class="tag bad">Sin cancelar</span>`}</td></tr>`).join("") + `</tbody></table>${rows.length === 0 ? `<p class="muted">Aún no hay auxilios.</p>` : ""}</div>`;
+  },
+  async bitacora() {
+    const rows = await rpc("adm_bitacora");
+    $("view").innerHTML = `<div class="card scroll"><table><thead><tr><th>Cuándo</th><th>Admin</th><th>Acción</th><th>Detalle</th></tr></thead><tbody>` +
+      rows.map((b) => `<tr><td>${fmt(b.created_at)}</td><td>${esc(b.admin_email)}</td><td>${esc(b.accion)}</td><td>${esc(b.detalle)}</td></tr>`).join("") + `</tbody></table>${rows.length === 0 ? `<p class="muted">Sin acciones todavía.</p>` : ""}</div>`;
+  },
+};
+boot();
+</script>
+</body>
+</html>
