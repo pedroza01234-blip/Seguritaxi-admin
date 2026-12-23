@@ -33,6 +33,9 @@
   #login { max-width:380px; margin:12vh auto; } #login .card { display:grid; gap:12px; }
   .err { color:var(--red); font-size:14px; }
   img.foto { max-width:100%; max-height:420px; border-radius:10px; border:1px solid var(--line); }
+  .bar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .danger-box { border:1px solid var(--red); background:#FEF3F2; color:#7A271A; border-radius:12px; padding:12px; margin-top:10px; }
+  @media (prefers-color-scheme: dark) { .danger-box { background:#3A1512; color:#FFD7D3; } }
   .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
 </style>
 </head>
@@ -114,16 +117,45 @@ const VIEWS = {
     </div>`;
   },
   async usuarios() {
-    $("view").innerHTML = `<div class="card"><input type="search" id="q" placeholder="Buscar por nombre, teléfono o placa"></div><div id="list"></div>`;
+    $("view").innerHTML = `<div class="card"><input type="search" id="q" placeholder="Buscar por nombre, teléfono o placa"></div>
+      <div class="bar" style="margin-bottom:10px"><button class="btn red" id="delSel" disabled>Eliminar seleccionados (0)</button><span class="muted">Marca los usuarios de prueba y elimínalos de una vez. No se puede deshacer.</span></div>
+      <div id="panel"></div><div id="list"></div>`;
+    const sel = new Set();
+    const updSel = () => { $("delSel").textContent = `Eliminar seleccionados (${sel.size})`; $("delSel").disabled = sel.size === 0; };
+    $("delSel").onclick = async () => {
+      const ids = [...sel]; if (!ids.length) return;
+      try {
+        const vistas = await Promise.all(ids.map((id) => rpc("adm_vista_eliminacion", { p_usuario: id })));
+        const tot = (k) => vistas.reduce((a, v) => a + Number(v[k] || 0), 0);
+        $("panel").innerHTML = `<div class="danger-box"><b>Vas a eliminar ${ids.length} usuario(s) para siempre:</b>
+          <ul>${vistas.map((v) => `<li>${esc(v.nombre)} (${esc(v.telefono)}) · placa ${esc(v.vehiculos || "—")}${v.colaboradores_vinculados > 0 ? ` · <b>tiene ${v.colaboradores_vinculados} colaborador(es) vinculado(s)</b>` : ""}${v.activo_hace_min != null && v.activo_hace_min < 60 ? ` · <b>activo hace ${v.activo_hace_min} min (no se puede eliminar)</b>` : ""}</li>`).join("")}</ul>
+          Se borran también: ${tot("turnos")} turnos, ${tot("puntos_gps")} puntos GPS, ${tot("reportes")} reportes y ${tot("auxilios")} auxilios, y los vehículos de esos usuarios.
+          <p>Escribe <b>ELIMINAR</b> para confirmar:</p>
+          <div class="row"><input type="text" id="conf" style="max-width:220px" autocomplete="off"><button class="btn red" id="goDel">Eliminar definitivamente</button><button class="btn ghost" id="noDel">Cancelar</button></div><div class="err" id="delErr"></div></div>`;
+        $("noDel").onclick = () => { $("panel").innerHTML = ""; };
+        $("goDel").onclick = async () => {
+          if ($("conf").value.trim() !== "ELIMINAR") { $("delErr").textContent = "Escribe ELIMINAR exactamente."; return; }
+          let ok = 0; const fallos = [];
+          for (const id of ids) {
+            try { await rpc("adm_eliminar_usuario", { p_usuario: id }); ok++; sel.delete(id); }
+            catch (e) { fallos.push(e.message === "usuario_activo" ? "Uno estaba activo hace menos de 1 hora" : e.message); }
+          }
+          $("panel").innerHTML = `<div class="card">Eliminados: <b>${ok}</b>.${fallos.length ? ` <span class="err">No se pudieron eliminar ${fallos.length}: ${esc([...new Set(fallos)].join("; "))}</span>` : ""}</div>`;
+          updSel(); load();
+        };
+      } catch (e) { toast(e.message); }
+    };
     const load = async () => {
       const rows = await rpc("adm_usuarios", { p_buscar: $("q").value.trim() || null });
-      $("list").innerHTML = `<div class="card scroll"><table><thead><tr><th>Nombre</th><th>Teléfono</th><th>Rol</th><th>Placa</th><th>Último visto</th><th>Estado</th><th></th></tr></thead><tbody>` +
+      $("list").innerHTML = `<div class="card scroll"><table><thead><tr><th></th><th>Nombre</th><th>Teléfono</th><th>Rol</th><th>Placa</th><th>Último visto</th><th>Estado</th><th></th></tr></thead><tbody>` +
         rows.map((u) => `<tr>
+          <td><input type="checkbox" data-sel="${u.id}" ${sel.has(u.id) ? "checked" : ""} aria-label="Seleccionar"></td>
           <td>${esc(u.nombre)}<div class="muted">${fmt(u.creado)}</div></td><td>${esc(u.telefono)}</td><td>${esc(u.rol)}${u.estado_vinculo ? `<div class="muted">${esc(u.estado_vinculo)}</div>` : ""}</td>
           <td>${esc(u.placas)}</td><td>${fmt(u.ultimo_visto)}</td>
           <td>${u.baneado_en ? `<span class="tag bad">Bloqueado</span><div class="muted">${esc(u.motivo_baneo)}</div>` : u.verificado_en ? `<span class="tag ok">Verificado</span>` : u.verif_pendiente ? `<span class="tag warn">En revisión</span>` : `<span class="tag gray">Sin verificar</span>`}</td>
           <td>${u.baneado_en ? `<button class="btn green" data-un="${u.id}">Desbloquear</button>` : `<button class="btn red" data-ban="${u.id}" data-name="${esc(u.nombre)}">Bloquear</button>`}</td></tr>`).join("") +
         `</tbody></table>${rows.length === 0 ? `<p class="muted">Sin resultados.</p>` : ""}</div>`;
+      $("list").querySelectorAll("[data-sel]").forEach((c) => c.onchange = () => { c.checked ? sel.add(c.dataset.sel) : sel.delete(c.dataset.sel); updSel(); });
       $("list").querySelectorAll("[data-ban]").forEach((b) => b.onclick = async () => {
         const motivo = prompt(`Motivo para bloquear a ${b.dataset.name}:`);
         if (!motivo) return;
