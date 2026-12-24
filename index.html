@@ -153,7 +153,7 @@ const VIEWS = {
           <td>${esc(u.nombre)}<div class="muted">${fmt(u.creado)}</div></td><td>${esc(u.telefono)}</td><td>${esc(u.rol)}${u.estado_vinculo ? `<div class="muted">${esc(u.estado_vinculo)}</div>` : ""}</td>
           <td>${esc(u.placas)}</td><td>${fmt(u.ultimo_visto)}</td>
           <td>${u.baneado_en ? `<span class="tag bad">Bloqueado</span><div class="muted">${esc(u.motivo_baneo)}</div>` : u.verificado_en ? `<span class="tag ok">Verificado</span>` : u.verif_pendiente ? `<span class="tag warn">En revisión</span>` : `<span class="tag gray">Sin verificar</span>`}</td>
-          <td><div class="row"><button class="btn ghost" data-code="${u.id}" data-name="${esc(u.nombre)}">Código</button>${u.baneado_en ? `<button class="btn green" data-un="${u.id}">Desbloquear</button>` : `<button class="btn red" data-ban="${u.id}" data-name="${esc(u.nombre)}">Bloquear</button>`}</div></td></tr>`).join("") +
+          <td><div class="row">${u.baneado_en ? `<button class="btn green" data-un="${u.id}">Desbloquear</button>` : `<button class="btn red" data-ban="${u.id}" data-name="${esc(u.nombre)}">Bloquear</button>`}</div></td></tr>`).join("") +
         `</tbody></table>${rows.length === 0 ? `<p class="muted">Sin resultados.</p>` : ""}</div>`;
       $("list").querySelectorAll("[data-sel]").forEach((c) => c.onchange = () => { c.checked ? sel.add(c.dataset.sel) : sel.delete(c.dataset.sel); updSel(); });
       $("list").querySelectorAll("[data-code]").forEach((b) => b.onclick = async () => {
