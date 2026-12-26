@@ -38,6 +38,7 @@
   @media (prefers-color-scheme: dark) { .danger-box { background:#3A1512; color:#FFD7D3; } }
   .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
 </style>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 </head>
 <body>
 <div id="login" hidden>
@@ -55,6 +56,7 @@
   <main id="view"></main>
 </div>
 
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 const SUPABASE_URL = "https://ynudjbqfevqyxxdihktp.supabase.co";
@@ -64,7 +66,7 @@ const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 const fmt = (iso) => iso ? new Date(iso).toLocaleString("es-EC", { timeZone: "America/Guayaquil", dateStyle: "short", timeStyle: "short" }) : "—";
-const TABS = [["resumen","Resumen"],["usuarios","Usuarios"],["vehiculos","Vehículos"],["verificaciones","Verificaciones"],["reportes","Reportes"],["sos","Auxilios"],["limites","Velocidad y radares"],["grupos","Grupos"],["fallas","Fallas y consumo"],["bitacora","Bitácora"]];
+const TABS = [["resumen","Resumen"],["usuarios","Usuarios"],["vehiculos","Vehículos"],["verificaciones","Verificaciones"],["reportes","Reportes"],["sos","Auxilios"],["limites","Velocidad y radares"],["mapa","Mapa en vivo"],["grupos","Grupos"],["fallas","Fallas y consumo"],["bitacora","Bitácora"]];
 let tab = "resumen", pendingVerif = 0, searchTimer = null;
 
 async function rpc(name, args) {
@@ -98,7 +100,10 @@ function renderNav() {
     `<button class="${k === tab ? "on" : ""}" data-k="${k}">${l}${k === "verificaciones" && pendingVerif ? `<span class="badge">${pendingVerif}</span>` : ""}</button>`).join("");
   $("nav").querySelectorAll("button").forEach((b) => b.onclick = () => { tab = b.dataset.k; render(); });
 }
+let mapTimer = null, liveMap = null;
 async function render() {
+  if (mapTimer) { clearInterval(mapTimer); mapTimer = null; }
+  if (liveMap) { liveMap.remove(); liveMap = null; }
   renderNav();
   $("view").innerHTML = `<p class="muted">Cargando…</p>`;
   try { await VIEWS[tab](); } catch (e) { $("view").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
@@ -257,6 +262,37 @@ const VIEWS = {
       } catch (e) { toast("No se pudo guardar: " + e.message); }
     };
     $("btnImp").onclick = () => importarOSM($("area").value);
+  },
+  async mapa() {
+    $("view").innerHTML = `<div id="live" style="height:55vh;min-height:320px;border-radius:12px;border:1px solid #d0d7de"></div><div id="liveList" class="card scroll" style="margin-top:12px"></div>`;
+    liveMap = L.map("live").setView([-2.9001, -79.0059], 12);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(liveMap);
+    const layer = L.layerGroup().addTo(liveMap);
+    let fitted = false;
+    const ago = (iso) => { const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000)); return m < 60 ? `${m} min` : m < 1440 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`; };
+    const load = async () => {
+      const rows = await rpc("adm_mapa");
+      layer.clearLayers();
+      const pts = [];
+      let lost = 0;
+      rows.forEach((r) => {
+        const mins = (Date.now() - new Date(r.fecha).getTime()) / 60000;
+        const sinSenal = r.en_turno && mins > 10;
+        if (sinSenal) lost++;
+        const color = sinSenal ? "#D92D20" : mins <= 3 ? "#16A34A" : mins <= 30 ? "#EA580C" : "#8A94A6";
+        const kmh = r.velocidad != null && r.velocidad >= 1 ? Math.round(r.velocidad * 3.6) + " km/h" : "parado";
+        L.circleMarker([r.lat, r.lon], { radius: 9, color: "#fff", weight: 2, fillColor: color, fillOpacity: 1 })
+          .bindPopup(`<b>${esc(r.nombre)}</b><br>${esc(r.placas || "sin placa")} · ${esc(r.telefono)}<br>${kmh} · hace ${ago(r.fecha)}${r.en_turno ? " · en turno" : ""}${r.bateria_pct != null ? `<br>Batería ${r.bateria_pct}%` : ""}`)
+          .addTo(layer);
+        pts.push([r.lat, r.lon]);
+      });
+      if (!fitted && pts.length) { liveMap.fitBounds(pts, { padding: [30, 30], maxZoom: 15 }); fitted = true; }
+      $("liveList").innerHTML = `${lost ? `<p class="err"><b>${lost}</b> en turno sin señal hace más de 10 minutos (rojo).</p>` : ""}<table><thead><tr><th>Usuario</th><th>Placa</th><th>Estado</th><th>Último dato</th><th>Batería</th></tr></thead><tbody>` +
+        rows.map((r) => { const mins = (Date.now() - new Date(r.fecha).getTime()) / 60000; return `<tr><td>${esc(r.nombre)}<div class="muted">${esc(r.telefono)}</div></td><td>${esc(r.placas || "—")}</td><td>${r.en_turno ? (mins > 10 ? "En turno · SIN SEÑAL" : "En turno") : "Conectado sin turno"}</td><td>hace ${ago(r.fecha)}</td><td>${r.bateria_pct != null ? r.bateria_pct + "%" : "—"}</td></tr>`; }).join("") +
+        `</tbody></table>${rows.length === 0 ? `<p class="muted">Nadie ha enviado ubicación todavía.</p>` : ""}<p class="muted">Se actualiza cada 30 segundos. Verde: dato de hace menos de 3 min.</p>`;
+    };
+    await load();
+    mapTimer = setInterval(() => load().catch(() => {}), 30000);
   },
   async grupos() {
     const rows = await rpc("adm_grupos");
