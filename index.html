@@ -188,9 +188,19 @@ const VIEWS = {
       const rows = await rpc("adm_vehiculos", { p_buscar: $("q").value.trim() || null });
       $("list").innerHTML = `<div class="card scroll"><table><thead><tr><th>Placa</th><th>Propietario</th><th>Colaboradores</th><th>Registrado</th><th></th></tr></thead><tbody>` +
         rows.map((v) => `<tr><td><b>${esc(v.placa)}</b></td><td>${esc(v.propietario)}<div class="muted">${esc(v.telefono)}</div></td>
-          <td>${(v.colaboradores || []).map((c) => `${esc(c.nombre)} <span class="tag ${c.estado === "vinculado" ? "ok" : "warn"}">${esc(c.estado)}</span>`).join("<br>") || "—"}</td>
+          <td>${(v.colaboradores || []).map((c) => `${esc(c.nombre)} <span class="tag ${c.estado === "vinculado" ? "ok" : "warn"}">${esc(c.estado)}</span> <button class="btn ghost" data-unlink="${v.id}" data-tel="${esc(c.telefono)}" data-name="${esc(c.nombre)}">Desvincular</button>`).join("<br>") || "—"}</td>
           <td>${fmt(v.creado)}</td>
-          <td><button class="btn ghost" data-fix="${v.id}" data-p="${esc(v.placa)}">Corregir placa</button></td></tr>`).join("") + `</tbody></table></div>`;
+          <td><button class="btn ghost" data-fix="${v.id}" data-p="${esc(v.placa)}">Corregir placa</button> <button class="btn ghost" data-link="${v.id}" data-p="${esc(v.placa)}">Vincular colaborador</button></td></tr>`).join("") + `</tbody></table></div>`;
+      const LINK_ERR = { usuario_no_encontrado: "No hay ningún usuario con ese teléfono.", telefono_repetido: "Hay varios usuarios con ese teléfono; elimina el repetido primero.", es_el_propietario: "Esa persona es la dueña de este vehículo.", cuenta_suspendida: "Esa cuenta está suspendida.", es_propietario_de_otro: "Esa persona es propietaria de otro vehículo; no puede ser colaborador." };
+      $("list").querySelectorAll("[data-link]").forEach((b) => b.onclick = async () => {
+        const tel = prompt(`Teléfono del colaborador que se vinculará a ${b.dataset.p} (el mismo con el que se registró):`);
+        if (!tel) return;
+        try { const nombre = await rpc("adm_vincular", { p_vehiculo: b.dataset.link, p_telefono: tel }); toast(`${nombre} quedó vinculado a ${b.dataset.p}.`); load(); } catch (e) { toast(LINK_ERR[e.message] || e.message); }
+      });
+      $("list").querySelectorAll("[data-unlink]").forEach((b) => b.onclick = async () => {
+        if (!confirm(`¿Desvincular a ${b.dataset.name} de este vehículo?`)) return;
+        try { await rpc("adm_desvincular", { p_vehiculo: b.dataset.unlink, p_telefono: b.dataset.tel }); load(); } catch (e) { toast(e.message); }
+      });
       $("list").querySelectorAll("[data-fix]").forEach((b) => b.onclick = async () => {
         const nueva = prompt("Placa correcta:", b.dataset.p);
         if (!nueva) return;
