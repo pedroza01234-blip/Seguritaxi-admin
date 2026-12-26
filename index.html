@@ -64,7 +64,7 @@ const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 const fmt = (iso) => iso ? new Date(iso).toLocaleString("es-EC", { timeZone: "America/Guayaquil", dateStyle: "short", timeStyle: "short" }) : "—";
-const TABS = [["resumen","Resumen"],["usuarios","Usuarios"],["vehiculos","Vehículos"],["verificaciones","Verificaciones"],["reportes","Reportes"],["sos","Auxilios"],["limites","Velocidad y radares"],["fallas","Fallas y consumo"],["bitacora","Bitácora"]];
+const TABS = [["resumen","Resumen"],["usuarios","Usuarios"],["vehiculos","Vehículos"],["verificaciones","Verificaciones"],["reportes","Reportes"],["sos","Auxilios"],["limites","Velocidad y radares"],["grupos","Grupos"],["fallas","Fallas y consumo"],["bitacora","Bitácora"]];
 let tab = "resumen", pendingVerif = 0, searchTimer = null;
 
 async function rpc(name, args) {
@@ -257,6 +257,37 @@ const VIEWS = {
       } catch (e) { toast("No se pudo guardar: " + e.message); }
     };
     $("btnImp").onclick = () => importarOSM($("area").value);
+  },
+  async grupos() {
+    const rows = await rpc("adm_grupos");
+    $("view").innerHTML = `<div class="card scroll"><table><thead><tr><th>Grupo</th><th>Código</th><th>Creado por</th><th>Miembros</th><th>Creado</th><th></th></tr></thead><tbody>` +
+      rows.map((g) => `<tr><td>${esc(g.nombre)}</td><td>${esc(g.codigo)}</td><td>${esc(g.creador)}</td><td>${g.miembros}</td><td>${fmt(g.created_at)}</td>
+        <td><button data-ver="${g.id}" data-n="${esc(g.nombre)}">Miembros</button> <button data-ren="${g.id}" data-n="${esc(g.nombre)}">Renombrar</button> <button data-del="${g.id}" data-n="${esc(g.nombre)}">Eliminar</button></td></tr>
+        <tr id="m-${g.id}" hidden><td colspan="6"></td></tr>`).join("") +
+      `</tbody></table>${rows.length === 0 ? `<p class="muted">Todavía no hay grupos.</p>` : ""}</div>`;
+    const v = $("view");
+    v.querySelectorAll("[data-ver]").forEach((b) => b.onclick = async () => {
+      const row = $("m-" + b.dataset.ver);
+      if (!row.hidden) { row.hidden = true; return; }
+      try {
+        const ms = await rpc("adm_grupo_miembros", { p_grupo: b.dataset.ver });
+        row.firstElementChild.innerHTML = ms.map((m) => `<div>${esc(m.nombre)} · ${esc(m.telefono)} · ${esc(m.rol)}${m.es_creador ? " (creador)" : ""}${m.silenciado ? " · silenciado" : ""}
+          <button data-q="${m.usuario_id}" data-g="${b.dataset.ver}" data-name="${esc(m.nombre)}">Quitar</button></div>`).join("") || "Sin miembros";
+        row.hidden = false;
+        row.querySelectorAll("[data-q]").forEach((q) => q.onclick = async () => {
+          if (!confirm(`¿Quitar a ${q.dataset.name} del grupo?`)) return;
+          try { await rpc("adm_grupo_quitar", { p_grupo: q.dataset.g, p_usuario: q.dataset.q }); render(); } catch (e) { toast("No se pudo: " + e.message); }
+        });
+      } catch (e) { toast("No se pudo cargar: " + e.message); }
+    });
+    v.querySelectorAll("[data-ren]").forEach((b) => b.onclick = async () => {
+      const n = prompt("Nuevo nombre del grupo:", b.dataset.n); if (!n) return;
+      try { await rpc("adm_grupo_renombrar", { p_grupo: b.dataset.ren, p_nombre: n }); render(); } catch (e) { toast("No se pudo: " + e.message); }
+    });
+    v.querySelectorAll("[data-del]").forEach((b) => b.onclick = async () => {
+      if (!confirm(`¿Eliminar el grupo "${b.dataset.n}" para todos sus miembros? No se puede deshacer.`)) return;
+      try { await rpc("adm_grupo_eliminar", { p_grupo: b.dataset.del }); render(); } catch (e) { toast("No se pudo: " + e.message); }
+    });
   },
   async fallas() {
     const rows = await rpc("adm_telemetria", { p_dias: 7 });
