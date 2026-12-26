@@ -348,7 +348,7 @@ const VIEWS = {
         <td>${d(r).bateria_gastada_pct != null ? `${d(r).bateria_gastada_pct}% (${d(r).bateria_pct_por_hora ?? "—"}%/h)` : (d(r).se_cargo ? "cargando" : "—")}</td></tr>`).join("") +
       `</tbody></table>${usos.length === 0 ? `<p class="muted">Aún no hay reportes de consumo.</p>` : ""}<p class="muted">Los megas son solo de Seguritaxi con el servidor (aproximado); no incluyen mapas ni radio.</p></div>
       <h3>Fallas</h3><div class="card scroll"><table><thead><tr><th>Cuándo</th><th>Quién</th><th>Teléfono</th><th>Dónde</th><th>Qué pasó</th><th>Veces</th></tr></thead><tbody>` +
-      fallas.map((r) => `<tr><td>${fmt(r.ocurrido)}</td><td>${esc(r.usuario)}</td><td>${dev(r)}</td><td>${esc(r.zona)}<div class="muted">${esc(d(r).ruta || "")}</div></td><td>${esc(r.mensaje)}</td><td>${d(r).repeticiones ?? 1}</td></tr>`).join("") +
+      fallas.map((r) => `<tr><td>${fmt(r.ocurrido)}</td><td>${esc(r.usuario)}</td><td>${dev(r)}</td><td>${esc(r.zona)}<div class="muted">${esc(d(r).ruta || "")}</div></td><td>${esc(r.mensaje)}${r.zona === "corte_rastreo" ? `<div class="muted">Último dato ${fmt(d(r).ultimo_latido)} · reabrió ${fmt(d(r).reapertura)} · batería ${d(r).bateria_pct ?? "?"}% · app ${esc(d(r).estado_app || "?")}${d(r).turno_abierto ? " · en turno" : ""}<br>${esc(d(r).resumen_telefono || "")}<br>${(d(r).eventos || []).map(esc).join("<br>")}</div>` : ""}</td><td>${d(r).repeticiones ?? 1}</td></tr>`).join("") +
       `</tbody></table>${fallas.length === 0 ? `<p class="muted">Sin fallas reportadas.</p>` : ""}</div>`;
   },
   async bitacora() {
