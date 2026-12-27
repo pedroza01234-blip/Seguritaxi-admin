@@ -302,7 +302,7 @@ const VIEWS = {
         `</tbody></table>${rows.length === 0 ? `<p class="muted">Nadie ha enviado ubicación todavía.</p>` : ""}<p class="muted">Se actualiza cada 30 segundos. Verde: dato de hace menos de 3 min.</p>`;
     };
     await load();
-    mapTimer = setInterval(() => load().catch(() => {}), 30000);
+    mapTimer = setInterval(() => load().catch(() => {}), 8000);
   },
   async grupos() {
     const rows = await rpc("adm_grupos");
