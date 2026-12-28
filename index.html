@@ -17,9 +17,10 @@
   .hbar .sp { flex:1; }
   header button { background:var(--yellow); color:#10233C; border:0; border-radius:10px; padding:8px 14px; cursor:pointer; font-weight:800; }
   #who { color:#BFD0E6; font-size:13px; }
-  .hero { position:relative; height:120px; overflow:hidden; background:linear-gradient(180deg,#1A3E70,#3A5F8F 70%,#D9A441 130%); }
-  .hero svg { position:absolute; bottom:0; left:50%; transform:translateX(-50%); width:max(100%,900px); height:100%; }
-  nav { display:flex; gap:6px; overflow-x:auto; padding:10px 12px; background:#0B2342; border-bottom:2px solid var(--yellow); position:sticky; top:0; z-index:4; }
+  .hero { position:relative; height:190px; overflow:hidden; background:#1A3E70 url(cuenca.jpg) center 38%/cover no-repeat; }
+  .hero::after { content:""; position:absolute; inset:0; background:linear-gradient(180deg,#0B234400 45%,#0B2342E6 100%); }
+  .hero::before { content:""; position:absolute; left:0; right:0; bottom:0; height:6px; background:var(--yellow); z-index:2; }
+    nav { display:flex; gap:6px; overflow-x:auto; padding:10px 12px; background:#0B2342; border-bottom:2px solid var(--yellow); position:sticky; top:0; z-index:4; }
   nav button { white-space:nowrap; border:1px solid #ffffff30; background:#ffffff14; color:#DCE7F5; border-radius:999px; padding:8px 15px; cursor:pointer; font-size:14px; font-weight:600; }
   nav button.on { background:var(--yellow); color:#10233C; border-color:var(--yellow); font-weight:800; }
   nav .badge { background:var(--red); color:#fff; border-radius:999px; padding:0 6px; font-size:11px; margin-left:4px; }
@@ -57,7 +58,7 @@
 <body>
 <div id="login" hidden>
   <div class="top"><svg class="logo" style="width:64px;height:72px" viewBox="0 0 48 54"><path d="M24 2 4 9v16c0 14 8 22 20 27 12-5 20-13 20-27V9z" fill="#F5B700" stroke="#fff" stroke-width="2"/><rect x="12" y="24" width="24" height="10" rx="3" fill="#10233C"/><path d="M16 24l3-7h10l3 7z" fill="#10233C"/><circle cx="18" cy="35" r="3" fill="#F5B700" stroke="#10233C" stroke-width="2"/><circle cx="30" cy="35" r="3" fill="#F5B700" stroke="#10233C" stroke-width="2"/></svg><h2>Seguritaxi</h2><p>Administración · Cuenca</p></div>
-  <div class="hero"><svg viewBox="0 0 900 84" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><g fill="#0B2342" opacity=".55"><path d="M0 84V58l60-14 80 16 90-22 70 18 90-26 80 20 100-16 110 20 90-14 130 12v26z"/></g><g fill="#0B2342"><rect x="330" y="46" width="240" height="38"/><rect x="396" y="30" width="108" height="18"/></g><g fill="#2E7FD0"><path d="M342 46a24 24 0 0148 0z"/><path d="M510 46a24 24 0 0148 0z"/><path d="M410 30a40 40 0 0180 0z"/></g><g fill="#6FB1F2" opacity=".6"><path d="M416 30a34 34 0 0136-26v26z"/></g><g stroke="#F5B700" stroke-width="2.5"><path d="M450 -2v8M446 2h8"/><path d="M366 18v8M362 22h8"/><path d="M534 18v8M530 22h8"/></g><g fill="#10233C"><rect x="360" y="52" width="6" height="14" rx="3"/><rect x="540" y="52" width="6" height="14" rx="3"/><rect x="438" y="52" width="24" height="32" rx="12"/></g><path d="M0 84h900v-6H0z" fill="#F5B700"/></svg></div>
+  <div class="hero"></div>
   <div class="card">
     <input id="email" type="email" placeholder="Correo" autocomplete="username">
     <input id="pass" type="password" placeholder="Contraseña" autocomplete="current-password">
@@ -67,7 +68,7 @@
 </div>
 <div id="app" hidden>
   <header><div class="hbar"><svg class="logo" viewBox="0 0 48 54"><path d="M24 2 4 9v16c0 14 8 22 20 27 12-5 20-13 20-27V9z" fill="#F5B700" stroke="#fff" stroke-width="2"/><rect x="12" y="24" width="24" height="10" rx="3" fill="#10233C"/><path d="M16 24l3-7h10l3 7z" fill="#10233C"/><circle cx="18" cy="35" r="3" fill="#F5B700" stroke="#10233C" stroke-width="2"/><circle cx="30" cy="35" r="3" fill="#F5B700" stroke="#10233C" stroke-width="2"/></svg><h1>Seguritaxi<small>Administración · Cuenca</small></h1><span class="sp"></span><span id="who"></span><button id="btnOut">Salir</button></div><div class="checks"></div></header>
-  <div class="hero"><svg viewBox="0 0 900 84" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><g fill="#0B2342" opacity=".55"><path d="M0 84V58l60-14 80 16 90-22 70 18 90-26 80 20 100-16 110 20 90-14 130 12v26z"/></g><g fill="#0B2342"><rect x="330" y="46" width="240" height="38"/><rect x="396" y="30" width="108" height="18"/></g><g fill="#2E7FD0"><path d="M342 46a24 24 0 0148 0z"/><path d="M510 46a24 24 0 0148 0z"/><path d="M410 30a40 40 0 0180 0z"/></g><g fill="#6FB1F2" opacity=".6"><path d="M416 30a34 34 0 0136-26v26z"/></g><g stroke="#F5B700" stroke-width="2.5"><path d="M450 -2v8M446 2h8"/><path d="M366 18v8M362 22h8"/><path d="M534 18v8M530 22h8"/></g><g fill="#10233C"><rect x="360" y="52" width="6" height="14" rx="3"/><rect x="540" y="52" width="6" height="14" rx="3"/><rect x="438" y="52" width="24" height="32" rx="12"/></g><path d="M0 84h900v-6H0z" fill="#F5B700"/></svg></div>
+  <div class="hero"></div>
   <nav id="nav"></nav>
   <main id="view"></main>
 </div>
