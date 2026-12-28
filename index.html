@@ -242,9 +242,32 @@ const VIEWS = {
   },
   async sos() {
     const rows = await rpc("adm_sos");
-    $("view").innerHTML = `<div class="card scroll"><table><thead><tr><th>Quién</th><th>Placa</th><th>Inicio</th><th>Estado</th></tr></thead><tbody>` +
+    $("view").innerHTML = `<div class="card scroll"><table><thead><tr><th>Quién</th><th>Placa</th><th>Inicio</th><th>Estado</th><th>Audio</th></tr></thead><tbody>` +
       rows.map((s) => `<tr><td>${esc(s.nombre)}<div class="muted">${esc(s.telefono)}</div></td><td>${esc(s.placa)}</td><td>${fmt(s.created_at)}</td>
-        <td>${s.cancelada_en ? `<span class="tag ok">Cancelado ${fmt(s.cancelada_en)}</span>` : `<span class="tag bad">Sin cancelar</span>`}</td></tr>`).join("") + `</tbody></table>${rows.length === 0 ? `<p class="muted">Aún no hay auxilios.</p>` : ""}</div>`;
+        <td>${s.cancelada_en ? `<span class="tag ok">Cancelado ${fmt(s.cancelada_en)}</span>` : `<span class="tag bad">Sin cancelar</span>`}</td>
+        <td><button class="btn" data-a="${s.id}">Escuchar</button></td></tr>`).join("") + `</tbody></table>${rows.length === 0 ? `<p class="muted">Aún no hay auxilios.</p>` : ""}</div><div id="audioBox"></div>`;
+    $("view").querySelectorAll("[data-a]").forEach((b) => b.onclick = async () => {
+      const box = $("audioBox");
+      box.innerHTML = `<div class="card"><p class="muted">Cargando audio…</p></div>`;
+      try {
+        const lista = await rpc("st_sos_audios_lista", { p_sos: b.dataset.a });
+        if (!lista.length) { box.innerHTML = `<div class="card"><p class="muted">Este auxilio no tiene audio guardado.</p></div>`; return; }
+        const total = lista.reduce((t, x) => t + x.duracion_s, 0);
+        box.innerHTML = `<div class="card"><b>Audio del auxilio</b> <span class="muted">${lista.length} trozos · ${total} s</span><p id="audioSt" class="muted"></p><audio id="audioEl" controls style="width:100%"></audio></div>`;
+        const el = $("audioEl"), st = $("audioSt");
+        let i = 0;
+        const play = async () => {
+          if (i >= lista.length) { st.textContent = "Fin del audio."; return; }
+          st.textContent = `Trozo ${i + 1} de ${lista.length}…`;
+          const b64 = await rpc("st_sos_audio_leer", { p_sos: b.dataset.a, p_n: lista[i].n });
+          el.src = "data:audio/mp4;base64," + b64;
+          i++;
+          el.play().catch(() => {});
+        };
+        el.onended = () => { play().catch((e) => toast(e.message)); };
+        await play();
+      } catch (e) { box.innerHTML = ""; toast(e.message); }
+    });
   },
   async limites() {
     const r = (await rpc("adm_vias_resumen"))[0] || {};
