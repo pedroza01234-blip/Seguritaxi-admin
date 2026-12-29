@@ -138,7 +138,7 @@ const VIEWS = {
     </div>`;
   },
   async usuarios() {
-    $("view").innerHTML = `<div class="card"><input type="search" id="q" placeholder="Buscar por nombre, teléfono o placa"></div>
+    $("view").innerHTML = `<div class="card"><input type="search" id="q" placeholder="Buscar por nombre, teléfono, correo o placa"></div>
       <div class="bar" style="margin-bottom:10px"><button class="btn red" id="delSel" disabled>Eliminar seleccionados (0)</button><span class="muted">Marca los usuarios de prueba y elimínalos de una vez. No se puede deshacer.</span></div>
       <div id="panel"></div><div id="list"></div>`;
     const sel = new Set();
@@ -167,11 +167,11 @@ const VIEWS = {
       } catch (e) { toast(e.message); }
     };
     const load = async () => {
-      const rows = await rpc("adm_usuarios", { p_buscar: $("q").value.trim() || null });
-      $("list").innerHTML = `<div class="card scroll"><table><thead><tr><th></th><th>Nombre</th><th>Teléfono</th><th>Rol</th><th>Placa</th><th>Último visto</th><th>Estado</th><th></th></tr></thead><tbody>` +
+      const rows = await rpc("adm_usuarios_v2", { p_buscar: $("q").value.trim() || null });
+      $("list").innerHTML = `<div class="card scroll"><table><thead><tr><th></th><th>Nombre</th><th>Teléfono</th><th>Correo</th><th>Rol</th><th>Placa</th><th>Último visto</th><th>Estado</th><th></th></tr></thead><tbody>` +
         rows.map((u) => `<tr>
           <td><input type="checkbox" data-sel="${u.id}" ${sel.has(u.id) ? "checked" : ""} aria-label="Seleccionar"></td>
-          <td>${esc(u.nombre)}<div class="muted">${fmt(u.creado)}</div></td><td>${esc(u.telefono)}</td><td>${esc(u.rol)}${u.estado_vinculo ? `<div class="muted">${esc(u.estado_vinculo)}</div>` : ""}</td>
+          <td>${esc(u.nombre)}<div class="muted">${fmt(u.creado)}</div></td><td>${esc(u.telefono)}</td><td>${u.correo ? `${esc(u.correo)}<div>${u.correo_confirmado ? `<span class="tag ok">Confirmado</span>` : `<span class="tag warn">Sin confirmar</span>`}</div>` : `<span class="tag bad">Sin correo</span>`}</td><td>${esc(u.rol)}${u.estado_vinculo ? `<div class="muted">${esc(u.estado_vinculo)}</div>` : ""}</td>
           <td>${esc(u.placas)}</td><td>${fmt(u.ultimo_visto)}</td>
           <td>${u.baneado_en ? `<span class="tag bad">Bloqueado</span><div class="muted">${esc(u.motivo_baneo)}</div>` : u.verificado_en ? `<span class="tag ok">Verificado</span>` : u.verif_pendiente ? `<span class="tag warn">En revisión</span>` : `<span class="tag gray">Sin verificar</span>`}</td>
           <td><div class="row">${u.baneado_en ? `<button class="btn green" data-un="${u.id}">Desbloquear</button>` : `<button class="btn red" data-ban="${u.id}" data-name="${esc(u.nombre)}">Bloquear</button>`}</div></td></tr>`).join("") +
@@ -199,12 +199,12 @@ const VIEWS = {
     await load();
   },
   async vehiculos() {
-    $("view").innerHTML = `<div class="card"><input type="search" id="q" placeholder="Buscar por placa o dueño"></div><div id="list"></div>`;
+    $("view").innerHTML = `<div class="card"><input type="search" id="q" placeholder="Buscar por placa, dueño o correo"></div><div id="list"></div>`;
     const load = async () => {
-      const rows = await rpc("adm_vehiculos", { p_buscar: $("q").value.trim() || null });
+      const rows = await rpc("adm_vehiculos_v2", { p_buscar: $("q").value.trim() || null });
       $("list").innerHTML = `<div class="card scroll"><table><thead><tr><th>Placa</th><th>Propietario</th><th>Colaboradores</th><th>Registrado</th><th></th></tr></thead><tbody>` +
-        rows.map((v) => `<tr><td><b>${esc(v.placa)}</b></td><td>${esc(v.propietario)}<div class="muted">${esc(v.telefono)}</div></td>
-          <td>${(v.colaboradores || []).map((c) => `${esc(c.nombre)} <span class="tag ${c.estado === "vinculado" ? "ok" : "warn"}">${esc(c.estado)}</span> <button class="btn ghost" data-unlink="${v.id}" data-tel="${esc(c.telefono)}" data-name="${esc(c.nombre)}">Desvincular</button>`).join("<br>") || "—"}</td>
+        rows.map((v) => `<tr><td><b>${esc(v.placa)}</b></td><td>${esc(v.propietario)}<div class="muted">${esc(v.telefono)}</div><div class="muted">${esc(v.correo || "sin correo")}</div></td>
+          <td>${(v.colaboradores || []).map((c) => `${esc(c.nombre)} <span class="muted">${esc(c.correo || "sin correo")}</span> <span class="tag ${c.estado === "vinculado" ? "ok" : "warn"}">${esc(c.estado)}</span> <button class="btn ghost" data-unlink="${v.id}" data-tel="${esc(c.telefono)}" data-name="${esc(c.nombre)}">Desvincular</button>`).join("<br>") || "—"}</td>
           <td>${fmt(v.creado)}</td>
           <td><button class="btn ghost" data-fix="${v.id}" data-p="${esc(v.placa)}">Corregir placa</button> <button class="btn ghost" data-link="${v.id}" data-p="${esc(v.placa)}">Vincular colaborador</button></td></tr>`).join("") + `</tbody></table></div>`;
       const LINK_ERR = { usuario_no_encontrado: "No hay ningún usuario con ese teléfono.", telefono_repetido: "Hay varios usuarios con ese teléfono; elimina el repetido primero.", es_el_propietario: "Esa persona es la dueña de este vehículo.", cuenta_suspendida: "Esa cuenta está suspendida.", es_propietario_de_otro: "Esa persona es propietaria de otro vehículo; no puede ser colaborador." };
