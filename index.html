@@ -90,6 +90,50 @@ async function rpc(name, args) {
   if (error) throw new Error(error.message);
   return data;
 }
+// Reproductor del audio de un auxilio: pausa, barra para saltar a cualquier minuto y ±15 s (igual que en la app).
+let audioStop = null;
+async function abrirAudio(sosId, box) {
+  if (audioStop) audioStop();
+  box.innerHTML = `<div class="card"><p class="muted">Cargando audio…</p></div>`;
+  let chunks;
+  try {
+    chunks = (await rpc("st_sos_audios_lista", { p_sos: sosId })).map((c) => ({ n: c.n, d: c.duracion_s })).sort((a, b) => a.n - b.n);
+  } catch (e) { box.innerHTML = ""; return toast(e.message); }
+  if (!chunks.length) { box.innerHTML = `<div class="card"><p class="muted">Este auxilio no tiene audio guardado.</p></div>`; return; }
+  const starts = []; let acc = 0; chunks.forEach((c) => { starts.push(acc); acc += c.d; });
+  const total = acc;
+  const clock = (s) => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+  box.innerHTML = `<div class="card" style="max-width:520px"><b>Audio del auxilio</b> <span class="muted">${chunks.length} trozos</span>
+    <div class="row" style="justify-content:center;margin:10px 0"><button class="btn ghost" id="aBack">⏪ 15 s</button><button class="btn red" id="aPlay" style="min-width:90px">▶ Escuchar</button><button class="btn ghost" id="aFwd">15 s ⏩</button></div>
+    <input type="range" id="aBar" min="0" max="${total}" step="1" value="0" style="width:100%">
+    <div class="row" style="justify-content:space-between"><span class="muted" id="aPos">0:00</span><span class="muted">${clock(total)}</span></div><p class="muted" id="aSt"></p></div>`;
+  const el = new Audio(); const cache = {}; let cur = -1, gen = 0, pos = 0, dragging = false;
+  const bar = $("aBar"), playBtn = $("aPlay");
+  const load = async (i) => cache[i] || (cache[i] = "data:audio/mp4;base64," + await rpc("st_sos_audio_leer", { p_sos: sosId, p_n: chunks[i].n }));
+  const locate = (t) => { let i = 0; starts.forEach((s, k) => { if (t >= s) i = k; }); return [i, Math.max(0, t - starts[i])]; };
+  async function playAt(t) {
+    const my = ++gen; const [i, off] = locate(t);
+    $("aSt").textContent = "Cargando…";
+    try { el.src = await load(i); } catch (e) { $("aSt").textContent = "No se pudo cargar."; return; }
+    if (my !== gen) return;
+    cur = i; el.currentTime = off;
+    try { await el.play(); } catch (e) { return; }
+    $("aSt").textContent = ""; playBtn.textContent = "⏸ Pausa";
+    if (i + 1 < chunks.length) load(i + 1).catch(() => {});
+  }
+  el.ontimeupdate = () => { if (cur < 0) return; pos = starts[cur] + el.currentTime; if (!dragging) { bar.value = pos; $("aPos").textContent = clock(pos); } };
+  el.onended = () => { if (cur + 1 < chunks.length) playAt(starts[cur + 1]); else { playBtn.textContent = "▶ Escuchar"; cur = -1; pos = 0; } };
+  playBtn.onclick = () => {
+    if (!el.paused && cur >= 0) { el.pause(); playBtn.textContent = "▶ Escuchar"; }
+    else if (cur >= 0 && el.src) { el.play(); playBtn.textContent = "⏸ Pausa"; }
+    else playAt(pos >= total - 1 ? 0 : pos);
+  };
+  const jump = (t) => { pos = Math.max(0, Math.min(t, total - 1)); bar.value = pos; $("aPos").textContent = clock(pos); if (!el.paused) playAt(pos); else cur = -1; };
+  $("aBack").onclick = () => jump(pos - 15); $("aFwd").onclick = () => jump(pos + 15);
+  bar.oninput = () => { dragging = true; $("aPos").textContent = clock(+bar.value); };
+  bar.onchange = () => { dragging = false; jump(+bar.value); };
+  audioStop = () => { gen++; el.pause(); el.src = ""; audioStop = null; };
+}
 function toast(msg) { alert(msg); }
 
 async function boot() {
@@ -262,28 +306,7 @@ const VIEWS = {
       rows.map((s) => `<tr><td>${esc(s.nombre)}<div class="muted">${esc(s.telefono)}</div></td><td>${esc(s.placa)}</td><td>${fmt(s.created_at)}</td>
         <td>${s.cancelada_en ? `<span class="tag ok">Cancelado ${fmt(s.cancelada_en)}</span>` : `<span class="tag bad">Sin cancelar</span>`}</td>
         <td><button class="btn" data-a="${s.id}">Escuchar</button></td></tr>`).join("") + `</tbody></table>${rows.length === 0 ? `<p class="muted">Aún no hay auxilios.</p>` : ""}</div><div id="audioBox"></div>`;
-    $("view").querySelectorAll("[data-a]").forEach((b) => b.onclick = async () => {
-      const box = $("audioBox");
-      box.innerHTML = `<div class="card"><p class="muted">Cargando audio…</p></div>`;
-      try {
-        const lista = await rpc("st_sos_audios_lista", { p_sos: b.dataset.a });
-        if (!lista.length) { box.innerHTML = `<div class="card"><p class="muted">Este auxilio no tiene audio guardado.</p></div>`; return; }
-        const total = lista.reduce((t, x) => t + x.duracion_s, 0);
-        box.innerHTML = `<div class="card"><b>Audio del auxilio</b> <span class="muted">${lista.length} trozos · ${total} s</span><p id="audioSt" class="muted"></p><audio id="audioEl" controls style="width:100%"></audio></div>`;
-        const el = $("audioEl"), st = $("audioSt");
-        let i = 0;
-        const play = async () => {
-          if (i >= lista.length) { st.textContent = "Fin del audio."; return; }
-          st.textContent = `Trozo ${i + 1} de ${lista.length}…`;
-          const b64 = await rpc("st_sos_audio_leer", { p_sos: b.dataset.a, p_n: lista[i].n });
-          el.src = "data:audio/mp4;base64," + b64;
-          i++;
-          el.play().catch(() => {});
-        };
-        el.onended = () => { play().catch((e) => toast(e.message)); };
-        await play();
-      } catch (e) { box.innerHTML = ""; toast(e.message); }
-    });
+    $("view").querySelectorAll("[data-a]").forEach((b) => b.onclick = () => abrirAudio(b.dataset.a, $("audioBox")));
   },
   async limites() {
     const r = (await rpc("adm_vias_resumen"))[0] || {};
