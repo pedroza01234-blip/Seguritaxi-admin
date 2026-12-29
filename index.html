@@ -50,6 +50,7 @@
   img.foto { max-width:100%; max-height:420px; border-radius:12px; border:1px solid var(--line); }
   .bar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
   .danger-box { border:1px solid var(--red); background:#FEF3F2; color:#7A271A; border-radius:12px; padding:12px; margin-top:10px; }
+  .abox .card { margin:0; box-shadow:none; max-width:520px; }
   .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
   a { color:#0B57B0; }
 </style>
@@ -305,8 +306,17 @@ const VIEWS = {
     $("view").innerHTML = `<div class="card scroll"><table><thead><tr><th>Quién</th><th>Placa</th><th>Inicio</th><th>Estado</th><th>Audio</th></tr></thead><tbody>` +
       rows.map((s) => `<tr><td>${esc(s.nombre)}<div class="muted">${esc(s.telefono)}</div></td><td>${esc(s.placa)}</td><td>${fmt(s.created_at)}</td>
         <td>${s.cancelada_en ? `<span class="tag ok">Cancelado ${fmt(s.cancelada_en)}</span>` : `<span class="tag bad">Sin cancelar</span>`}</td>
-        <td><button class="btn" data-a="${s.id}">Escuchar</button></td></tr>`).join("") + `</tbody></table>${rows.length === 0 ? `<p class="muted">Aún no hay auxilios.</p>` : ""}</div><div id="audioBox"></div>`;
-    $("view").querySelectorAll("[data-a]").forEach((b) => b.onclick = () => abrirAudio(b.dataset.a, $("audioBox")));
+        <td><button class="btn" data-a="${s.id}">Escuchar</button></td></tr>
+        <tr hidden data-ar="${s.id}"><td colspan="5" style="background:#FFF8E5"><div class="abox"></div></td></tr>`).join("") + `</tbody></table>${rows.length === 0 ? `<p class="muted">Aún no hay auxilios.</p>` : ""}</div>`;
+    $("view").querySelectorAll("[data-a]").forEach((b) => b.onclick = () => {
+      const id = b.dataset.a, row = $("view").querySelector(`[data-ar="${id}"]`), abierto = !row.hidden;
+      if (audioStop) audioStop();
+      $("view").querySelectorAll("[data-ar]").forEach((r) => { r.hidden = true; r.querySelector(".abox").innerHTML = ""; });
+      $("view").querySelectorAll("[data-a]").forEach((x) => x.textContent = "Escuchar");
+      if (abierto) return;
+      row.hidden = false; b.textContent = "Cerrar";
+      abrirAudio(id, row.querySelector(".abox"));
+    });
   },
   async limites() {
     const r = (await rpc("adm_vias_resumen"))[0] || {};
