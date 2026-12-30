@@ -320,17 +320,17 @@ const VIEWS = {
   },
   async limites() {
     const r = (await rpc("adm_vias_resumen"))[0] || {};
-    const zonas = await rpc("adm_zonas");
+    
     const radaresLista = await rpc("adm_radares");
     $("view").innerHTML = `
       <div class="card"><b>Datos cargados</b>
-        <p>${r.vias ?? 0} calles con límite · ${r.radares ?? 0} radares · ${r.zonas ?? 0} zonas de velocidad${r.ultima ? ` · última importación ${fmt(r.ultima)}` : ""}</p>
+        <p>${r.vias ?? 0} calles con límite · ${r.radares ?? 0} radares${r.ultima ? ` · última importación ${fmt(r.ultima)}` : ""}</p>
         <p class="muted">Los límites y radares vienen de OpenStreetMap (datos abiertos). Donde OpenStreetMap no tiene el dato, la app no avisa. Las autopistas sin dato quedan en 90 km/h.</p>
         <div class="row"><select id="area"><option value="cuenca">Cuenca y alrededores (rápido)</option><option value="azuay">Provincia del Azuay</option><option value="ecuador">Todo Ecuador (tarda varios minutos)</option></select>
         <button class="btn" id="btnImp">Importar desde OpenStreetMap</button></div>
         <p id="impMsg" class="muted"></p></div>
       <h3>Radares (${radaresLista.length})</h3>
-      <div class="card"><p class="muted">Este mapa sirve para radares (puntos rojos) y zonas (círculos azules). Toca el mapa donde está el radar (o pega las coordenadas de Google Maps: clic derecho sobre el punto y copia "-2.90, -79.00"). La app avisa a 500 y a 200 metros.</p>
+      <div class="card"><p class="muted">Toca el mapa donde está el radar (o pega las coordenadas de Google Maps: clic derecho sobre el punto y copia "-2.90, -79.00"). La app avisa a 500 y a 200 metros.</p>
         <div id="radMap" style="height:300px;border-radius:12px;border:1px solid #d0d7de"></div>
         <div class="row" style="margin-top:10px;flex-wrap:wrap">
           <input type="text" style="width:auto;flex:2;min-width:180px" id="rxy" placeholder="Coordenadas: -2.90010, -79.00590">
@@ -341,30 +341,12 @@ const VIEWS = {
         <p class="muted">Sentido: hacia dónde va el tráfico que controla (0 = norte, 90 = este, 180 = sur, 270 = oeste). Si lo dejas vacío avisa en ambos sentidos.</p></div>
       <div class="card scroll"><table><thead><tr><th>Nombre</th><th>Ubicación</th><th>Límite</th><th>Sentido</th><th>Origen</th><th></th></tr></thead><tbody>` +
       radaresLista.map((x) => `<tr><td>${esc(x.nombre)}</td><td>${x.lat.toFixed(5)}, ${x.lon.toFixed(5)}</td><td>${x.limite_kmh ? x.limite_kmh + " km/h" : "—"}</td><td>${x.rumbo != null ? x.rumbo + "°" : "ambos"}</td><td>${esc(x.fuente)}</td><td><button class="btn red" data-r="${x.id}">Borrar</button></td></tr>`).join("") +
-      `</tbody></table>${radaresLista.length === 0 ? `<p class="muted">Aún no hay radares guardados.</p>` : ""}</div>
-      <h3>Zonas de velocidad (por ejemplo Centro Histórico)</h3>
-      <div class="card scroll"><table><thead><tr><th>Nombre</th><th>Centro</th><th>Radio</th><th>Límite</th><th></th></tr></thead><tbody>` +
-      zonas.map((z) => `<tr><td>${esc(z.nombre)}</td><td>${z.lat.toFixed(5)}, ${z.lon.toFixed(5)}</td><td>${z.radio_m} m</td><td>${z.limite_kmh} km/h</td><td><button class="btn red" data-z="${z.id}">Borrar</button></td></tr>`).join("") +
-      `</tbody></table>
-        <p class="muted" style="margin-top:10px">Para una zona, toca el centro en el mapa de arriba (se llena la ubicación) y completa nombre, radio y límite.</p><div class="row" style="margin-top:6px;flex-wrap:wrap"><input type="text" style="width:auto;flex:1;min-width:120px" id="zn" placeholder="Nombre"><input type="text" style="width:auto;flex:1;min-width:120px" id="zr" placeholder="Radio en metros"><input type="text" style="width:auto;flex:1;min-width:120px" id="zl" placeholder="Límite km/h"><button class="btn" id="zAdd">Agregar zona</button></div></div>`;
-    $("view").querySelectorAll("[data-z]").forEach((b) => b.onclick = async () => {
-      if (!confirm("¿Borrar esta zona?")) return;
-      try { await rpc("adm_zona_borrar", { p_id: b.dataset.z }); render(); } catch (e) { toast(e.message); }
-    });
-    $("zAdd").onclick = async () => {
-      const c = $("rxy").value.match(/(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)/);
-      if (!c) return toast("Primero toca el centro de la zona en el mapa de arriba");
-      try {
-        await rpc("adm_zona_guardar", { p_nombre: $("zn").value, p_lat: Number(c[1]), p_lon: Number(c[2]), p_radio: Number($("zr").value), p_limite: Number($("zl").value) });
-        render();
-      } catch (e) { toast("No se pudo guardar: " + e.message); }
-    };
+      `</tbody></table>${radaresLista.length === 0 ? `<p class="muted">Aún no hay radares guardados.</p>` : ""}</div>`;
     $("btnImp").onclick = () => importarOSM($("area").value);
     if (typeof L !== "undefined") {
       const m = L.map("radMap").setView([-2.9001, -79.0059], 13);
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(m);
       radaresLista.forEach((x) => L.circleMarker([x.lat, x.lon], { radius: 7, color: "#fff", weight: 2, fillColor: "#D92D20", fillOpacity: 1 }).bindPopup(esc(x.nombre)).addTo(m));
-      zonas.forEach((z) => L.circle([z.lat, z.lon], { radius: z.radio_m, color: "#1D4ED8", weight: 2, fillOpacity: 0.12 }).bindPopup(esc(z.nombre) + " · " + z.limite_kmh + " km/h").addTo(m));
       let pin = null;
       m.on("click", (e) => {
         $("rxy").value = e.latlng.lat.toFixed(5) + ", " + e.latlng.lng.toFixed(5);
